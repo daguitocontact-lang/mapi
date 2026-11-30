@@ -1,4 +1,5 @@
 import type { ChartSpec } from '../chart'
+import type { TableSpec } from '../table'
 import type { EdgeKind, NodeShape, NodeStyle } from '../model'
 
 export const FONT_SIZE = 14
@@ -41,6 +42,8 @@ export type PlacedNode = Box & {
   badge: string | null
   /** Draws a chart instead of a label. */
   chart?: ChartSpec
+  /** Draws a table instead of a label. */
+  table?: TableSpec
 }
 
 export type PlacedEdge = {

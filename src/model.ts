@@ -1,4 +1,5 @@
 import type { ChartSpec } from './chart'
+import type { TableSpec } from './table'
 
 export const NODE_STYLES = ['solid', 'dashed', 'text', 'note'] as const
 export type NodeStyle = (typeof NODE_STYLES)[number]
@@ -50,6 +51,8 @@ export type MapNode = {
   badge: string | null
   /** `[chart=bar]` + a `data` line: the box draws a chart instead of a label. */
   chart?: ChartSpec
+  /** `[table]` + `cols` / `row` lines: the box draws a table instead of a label. */
+  table?: TableSpec
   /** Has a `doc`: the box makes room for the document mark. Set by the render pipeline. */
   doc?: boolean
   children: MapNode[]
@@ -86,6 +89,8 @@ export type MapDocument = {
   docs: Record<string, DocRef>
   /** Chart numbers per box id (`data <id> …`, `series <id> …`); joined to the boxes after parsing. */
   charts: Record<string, { data?: string; series?: string; line: number }>
+  /** Table header and rows per box id (`cols <id> …`, `row <id> …`); joined to the boxes after parsing. */
+  tables: Record<string, { cols?: string; rows: string[]; line: number }>
   layers: string[]
   nodes: MapNode[]
   edges: MapEdge[]

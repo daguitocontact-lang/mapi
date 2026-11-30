@@ -183,6 +183,33 @@ data growth Jan 280 320, Feb 290 330, Mar 300 345
 A chart is a box like any other: it takes `col=`, `row=`, `at=`, lines in and out, `about` and
 `doc`, and is always shown in the essentials view.
 
+### Tables — a box that draws rows
+
+```mapi
+plans: Planes [table]
+cols plans id | Plan | Días | Precio
+row plans P1 | Todo incluido | 3 | 599.000
+row plans P2 | Express | 2 | 549.000°
+
+products: Productos [table]
+cols products id | Producto | Plan
+row products PR1 | Todo incluido · Bogotá · jue | P1
+
+plans -> products: sold as
+```
+
+| Line | Meaning |
+|---|---|
+| `[table]` | The box draws a table of its `cols` / `row` lines; the label is the table's title. |
+| `cols <id> a \| b \| c` | The header. Cells are split by `\|`, so a value can hold commas and dots (`549.000`, `PR1, PR4`). |
+| `row <id> a \| b \| c` | One row; write one `row` line per row, in order. The first cell is drawn bold (the row's id). |
+| `°` or `?` at the end of a cell | A value still to confirm: drawn muted. |
+
+A column whose cells are mostly numbers (`599.000`, `+30.000`, `12%`) is right-aligned, like a
+spreadsheet. A table is a box like any other: it takes `col=`, `row=`, `at=`, lines in and out,
+`about` and `doc`, and is always shown in the essentials view. Each row is drawn as its own
+`<g data-row="<first cell>">`.
+
 ### Lines — `[step] from -> to: action`
 
 | Form | Meaning |

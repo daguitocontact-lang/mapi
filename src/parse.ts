@@ -3,6 +3,7 @@ import { MAP_KINDS, NODE_SHAPES, NODE_STYLES, parseDocRef } from './model'
 import type { MapKind } from './model'
 import type { ChartKind } from './chart'
 import { CHART_KINDS, parseChartData } from './chart'
+import { splitCells } from './table'
 
 const EDGE_RE = /^(?:(\d+(?:\.\d+)?[a-z]?)[)]?\s+)?(\^?[\w.-]+)\s*(<->|-->|->)\s*(\^?[\w.-]+)\s*(?::\s*(.+))?$/
 // Only a TRAILING `{` opens a group — labels may contain braces ("{company}-panel").
@@ -29,16 +30,18 @@ type Attrs = {
   lane: string | null
   chart: ChartKind | null
   unit: string | null
+  table: boolean
 }
 
 function parseAttrs(raw: string | undefined): Attrs {
-  const attrs: Attrs = { style: null, shape: 'step', layer: null, collapsed: false, always: false, clone: false, pin: null, same: null, row: null, at: null, color: null, badge: null, link: null, code: null, icon: null, col: null, lane: null, chart: null, unit: null }
+  const attrs: Attrs = { style: null, shape: 'step', layer: null, collapsed: false, always: false, clone: false, pin: null, same: null, row: null, at: null, color: null, badge: null, link: null, code: null, icon: null, col: null, lane: null, chart: null, unit: null, table: false }
   for (const part of (raw ?? '').split(',').map((p) => p.trim())) {
     if (!part) continue
     if ((NODE_STYLES as readonly string[]).includes(part)) attrs.style = part as NodeStyle
     if (part === 'collapsed') attrs.collapsed = true
     if (part === 'always') attrs.always = true
     if (part === 'clone') attrs.clone = true
+    if (part === 'table') attrs.table = true
     if (part === 'top' || part === 'bottom') attrs.pin = part
     const same = part.match(/^same\s*=\s*([\w.-]+)$/)
     if (same) attrs.same = same[1]!
@@ -97,6 +100,8 @@ function parseAttrs(raw: string | undefined): Attrs {
  *   [map=other] links the box to another map (opens it, like a family-tree branch)
  *   [chart=bar|hbar|line|pie, unit=USD] the box draws a chart of its `data` line:
  *     data <id> Fargate 120, RDS 80      series <id> 2025, 2026   (then: Fargate 120 140, …)
+ *   [table] the box draws a table of its `cols` / `row` lines (cells split by `|`):
+ *     cols <id> id | Plan | Días       row <id> P1 | Todo incluido | 3   (one `row` per row)
  *   a -> b: label · a <-> b · a --> b      (dashed)
  *   1 a -> b: label                        (step 1 of the story at this scope)
  *   2a a -> b · 2b c -> b                  (two alternative ways of doing step 2)
@@ -106,7 +111,8 @@ function parseAttrs(raw: string | undefined): Attrs {
  * A node inherits the layer active when it is declared unless it sets its own.
  */
 export function parseMapi(source: string): { doc: MapDocument; errors: ParseError[] } {
-  const doc: MapDocument = { kind: 'flow', title: null, summary: null, about: {}, docs: {}, charts: {}, layers: [], nodes: [], edges: [] }
+  const doc: MapDocument = { kind: 'flow', title: null, summary: null, about: {}, docs: {}, charts: {}, tables: {}, layers: [], nodes: [], edges: [] }
+  const tableBoxes = new Set<MapNode>()
   const chartKinds = new Map<MapNode, { kind: ChartKind | null; unit: string | null }>()
   const errors: ParseError[] = []
   const stack: MapNode[] = []
@@ -146,6 +152,15 @@ export function parseMapi(source: string): { doc: MapDocument; errors: ParseErro
       const [, what, id, rest] = numbers
       const entry = (doc.charts[id!] ??= { line: lineNo })
       entry[what as 'data' | 'series'] = rest!.trim()
+      return
+    }
+    // `row x -> y` / `cols -> y` are lines from boxes with those names, not table rows.
+    const tableLine = !EDGE_RE.test(line) && line.match(/^(cols|row)\s+([\w.-]+)\s+(\S.*)$/)
+    if (tableLine) {
+      const [, what, id, rest] = tableLine
+      const entry = (doc.tables[id!] ??= { rows: [], line: lineNo })
+      if (what === 'cols') entry.cols = rest!.trim()
+      else entry.rows.push(rest!.trim())
       return
     }
     if (line.startsWith('summary ')) {
@@ -220,11 +235,12 @@ export function parseMapi(source: string): { doc: MapDocument; errors: ParseErro
     }
     ;(parent ? parent.children : doc.nodes).push(created)
     if (attrs.chart || attrs.unit) chartKinds.set(created, { kind: attrs.chart, unit: attrs.unit })
+    if (attrs.table) tableBoxes.add(created)
     if (opensGroup) stack.push(created)
   })
 
   if (stack.length > 0) errors.push({ line: 0, message: `${stack.length} group(s) not closed` })
-  errors.push(...attachCharts(doc, chartKinds), ...findDanglingEdges(doc), ...findUnknownDocs(doc), ...checkReadability(doc))
+  errors.push(...attachCharts(doc, chartKinds), ...attachTables(doc, tableBoxes), ...findDanglingEdges(doc), ...findUnknownDocs(doc), ...checkReadability(doc))
   return { doc, errors }
 }
 
@@ -291,6 +307,51 @@ function attachCharts(doc: MapDocument, kinds: Map<MapNode, { kind: ChartKind | 
   }
   for (const [node, attrs] of kinds) {
     if (attrs.kind && !used.has(node)) out.push({ line: 0, level: 'warning', message: `${node.id}: [chart=${attrs.kind}] has no "data ${node.id.split('.').pop()} …" line` })
+  }
+  return out
+}
+
+/**
+ * Join each table's `cols` / `row` lines to its box. Rows without `[table]` still draw a table
+ * (the lines say what the box is); a `[table]` with no rows is a warning. Tables stay visible.
+ */
+function attachTables(doc: MapDocument, marked: Set<MapNode>): ParseError[] {
+  const out: ParseError[] = []
+  const byId = new Map<string, MapNode>()
+  const walk = (nodes: MapNode[]) =>
+    nodes.forEach((n) => {
+      byId.set(n.id, n)
+      if (!byId.has(n.id.split('.').pop()!)) byId.set(n.id.split('.').pop()!, n)
+      walk(n.children)
+    })
+  walk(doc.nodes)
+  const used = new Set<MapNode>()
+  for (const [id, entry] of Object.entries(doc.tables)) {
+    const node = byId.get(id)
+    if (!node) {
+      out.push({ line: entry.line, message: `table line references unknown box "${id}"` })
+      continue
+    }
+    if (node.children.length > 0) {
+      out.push({ line: entry.line, message: `${id}: a group can't draw a table — give it its own box` })
+      continue
+    }
+    if (node.chart) {
+      out.push({ line: entry.line, message: `${id}: a box draws a chart or a table, not both` })
+      continue
+    }
+    const columns = entry.cols ? splitCells(entry.cols) : []
+    const rows = entry.rows.map(splitCells)
+    const wide = rows.findIndex((r) => columns.length > 0 && r.length > columns.length)
+    if (wide >= 0) {
+      out.push({ line: entry.line, level: 'warning', message: `${id}: row ${wide + 1} has ${rows[wide]!.length} cells but only ${columns.length} columns` })
+    }
+    node.table = { columns, rows }
+    node.always = true
+    used.add(node)
+  }
+  for (const node of marked) {
+    if (!used.has(node)) out.push({ line: 0, level: 'warning', message: `${node.id}: [table] has no "row ${node.id.split('.').pop()} …" lines` })
   }
   return out
 }
