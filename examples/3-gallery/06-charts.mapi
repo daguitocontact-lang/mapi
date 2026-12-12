@@ -1,0 +1,13 @@
+kind architecture
+title Numbers for the month
+summary Spend by area, how it grows month to month, and where messages come from.
+
+spend: Monthly spend [chart=bar, unit=$, col=1]
+data spend Compute 120, Database 80, Cache 45
+
+growth: Spend per month [chart=line, unit=$, col=2]
+series growth 2025, 2026
+data growth Jan 280 320, Feb 290 330, Mar 300 345
+
+channels: Messages per channel [chart=pie, col=3]
+data channels Chat 60, Social 25, Web 15

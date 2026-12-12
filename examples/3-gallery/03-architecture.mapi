@@ -1,0 +1,17 @@
+kind architecture
+title Paying in the store
+summary The customer pays, the API charges the card and saves the order.
+
+customer: Customer [actor, top]
+api: Payments API [col=1, icon=aws-ecs]
+queue: Jobs queue [store, clone]
+db: Database [store, clone]
+stripe: Stripe [external, col=1, icon=stripe]
+
+customer -> api: pays in the store
+api -> stripe: charges the card
+api -> queue: enqueues the receipt
+api -> db: saves the order
+
+about api Takes the payment, charges the card and saves the order.
+about stripe The provider that actually moves the money.

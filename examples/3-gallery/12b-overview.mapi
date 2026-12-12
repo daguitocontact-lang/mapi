@@ -1,0 +1,36 @@
+kind flow
+title The platform at a glance
+summary The subsystems and how they connect; each box opens in its own detail map.
+
+customer: Customer [actor]
+channels: Channels
+store: Store
+ingest: Ingest and queues
+core: Engine and AI
+tools: Tools
+knowledge: Knowledge and memory
+reply: Reply
+panel: Panel and inbox
+tickets: Tickets
+billing: Billing
+accounts: Accounts and support
+jobs: Background jobs
+stores: Stores
+observability: Observability
+
+1 customer -> channels: writes
+2a channels -> ingest: events
+2b store -> ingest: events
+3 ingest -> core: enqueues and hands over
+core -> tools: uses tools
+core -> knowledge: searches and remembers
+knowledge -> stores: reads and writes
+4 core -> reply: answers
+5 reply -> customer: reaches them
+reply -> panel: notifies live
+panel -> tickets: opens cases
+core -> billing: records usage
+accounts -> panel: access and support
+jobs -> reply: campaigns
+jobs -> billing: charges
+core -> observability: traces

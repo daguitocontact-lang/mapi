@@ -1,0 +1,15 @@
+kind flow
+title Does the AI answer, or a person?
+summary For each message we decide who answers; if the AI isn't sure, it goes to a person.
+
+arrive: A message arrives
+decide: Can the AI answer? [decision]
+ai: The AI drafts and sends
+agent: An agent takes it
+done: Conversation answered
+
+1 arrive -> decide: we check it
+2a decide -> ai: yes
+2b decide -> agent: no
+3a ai -> done: replies to the customer
+3b agent -> done: replies to the customer

@@ -1,0 +1,12 @@
+kind flow
+title Inside the delivery
+summary The detail level of the "We prepare the delivery" step above.
+
+order: We take the order
+pack: We pack the parcel
+label: We generate the label
+notify: We notify the customer
+
+1 order -> pack: with what they bought
+2 pack -> label: weighed and labelled
+3 label -> notify: we send the tracking

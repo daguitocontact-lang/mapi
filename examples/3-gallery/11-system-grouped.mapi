@@ -1,0 +1,108 @@
+kind architecture
+title An AI support platform, by subsystem
+summary A message enters on a channel, the AI engine processes it with its tools,
+summary we reply, and in parallel run billing, a live panel and background jobs.
+
+customer: Customer [actor, top]
+
+channels: Channels [col=1] {
+  chat: Chat app [icon=lucide:message-circle]
+  social: Social [icon=lucide:at-sign]
+  web: Web widget [icon=lucide:layout]
+  email: Inbound email [icon=lucide:mail]
+  api: Webhook API [icon=lucide:webhook]
+}
+
+ingest: Ingest and queues [col=1] {
+  hook: Receives the event [icon=lucide:server]
+  normalize: Normalizes
+  coalesce: Coalesces messages [icon=lucide:layers]
+  queue: Jobs queue [store]
+}
+
+core: Engine and AI [col=1] {
+  worker: Worker [icon=lucide:cpu]
+  flow: Flow engine
+  node: Flow node
+  agent: AI agent
+}
+
+tools: AI tools [col=2] {
+  llm: Language model [external, icon=lucide:sparkles]
+  rag: Knowledge base [icon=lucide:book-open]
+  vision: Describes images
+  websearch: Searches the web [external, icon=lucide:search]
+  order: Looks up the order [external, icon=lucide:package]
+}
+
+reply: Reply [col=1] {
+  send: Send
+  messaging: Outbound messaging [external, icon=lucide:send]
+  mailer: Outbound email [external, icon=lucide:mail]
+}
+
+panel: Live panel [col=2] {
+  live: Live events
+  dashboard: Merchant dashboard [icon=lucide:layout]
+  views: Materialized views [store]
+}
+
+billing: Billing [col=2] {
+  payments: Payment gateway [external, icon=lucide:credit-card]
+  invoice: Billing
+  subs: Subscriptions [store]
+  usage: Usage events [store]
+}
+
+jobs: Background jobs [col=2] {
+  cron: Scheduled jobs [icon=lucide:cpu]
+  campaigns: Campaigns [icon=lucide:cpu]
+}
+
+stores: Stores [col=3] {
+  cache: Fast memory [store]
+  db: Database [store]
+  vectors: Vectors [store]
+}
+
+customer -> channels.chat: writes
+channels.chat -> ingest.hook: webhook
+channels.social -> ingest.hook: webhook
+channels.web -> ingest.hook: webhook
+channels.email -> ingest.hook: webhook
+channels.api -> ingest.hook: webhook
+
+ingest.hook -> ingest.normalize: validates
+ingest.normalize -> ingest.coalesce: groups
+ingest.coalesce -> ingest.queue: enqueues
+ingest.queue -> core.worker: hands over
+core.worker -> core.flow: runs the flow
+core.flow -> core.node: step by step
+core.node -> core.agent: asks the AI
+
+core.agent -> tools.llm: generates
+core.agent -> tools.rag: finds context
+core.agent -> tools.vision: understands the image
+core.agent -> tools.websearch: searches outside
+core.agent -> tools.order: checks the order
+core.agent -> stores.cache: remembers the chat
+tools.rag -> stores.vectors: vectors
+tools.rag -> stores.db: sources
+
+core.node -> reply.send: answers
+reply.send -> reply.messaging: by chat or social
+reply.send -> reply.mailer: by email
+reply.send -> panel.live: notifies the panel
+reply.messaging -> customer: reaches them
+
+panel.live -> panel.dashboard: paints live
+panel.dashboard -> panel.views: reads summaries
+
+core.worker -> billing.usage: records usage
+billing.payments -> billing.invoice: payment webhook
+billing.invoice -> billing.subs: updates the plan
+billing.invoice -> billing.usage: closes the period
+
+jobs.cron -> stores.db: flushes counters
+jobs.cron -> jobs.campaigns: fires sends
+jobs.campaigns -> reply.messaging: templates

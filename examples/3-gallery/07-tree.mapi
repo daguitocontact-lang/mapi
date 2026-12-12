@@ -1,0 +1,12 @@
+kind architecture
+title Which files a change touches
+summary The infrastructure change and the folders it modifies.
+
+change: Infrastructure change [tree]
+tree change infra/shared/s3.tf: permissions and CORS
+tree change infra/shared/locals.tf
+tree change infra/inbox/s3.tf: notifies the uploader
+tree change infra/report/
+
+lambda: Upload lambda
+lambda -> change: signs files in that bucket

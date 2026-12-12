@@ -1,0 +1,20 @@
+kind architecture
+title Infrastructure by owner
+summary Each colour says which team owns each piece of the cloud.
+
+legend purple Platform · the API and its workers
+legend green Data · databases and queues
+legend blue Third parties · external providers
+
+customer: Customer [actor, top]
+api: API [col=1, color=purple, icon=aws-ecs]
+db: Database [col=2, store, color=green]
+queue: Jobs queue [col=1, store, color=green]
+worker: Background worker [col=1, color=purple, icon=aws-lambda]
+stripe: Stripe [col=1, external, color=blue, icon=stripe]
+
+customer -> api: asks for something
+api -> db: reads and writes
+api -> queue: drops heavy work
+queue -> worker: hands it over
+worker -> stripe: charges later

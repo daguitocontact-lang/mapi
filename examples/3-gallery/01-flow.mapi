@@ -1,0 +1,13 @@
+kind flow
+title A message arrives
+summary A customer writes in, we save it, the AI replies, and we send the answer.
+
+customer: A customer writes in
+save: We save the message
+think: The AI prepares the reply
+answer: We send the answer
+
+1 customer -> save: writes in on chat
+2 save -> think: saved before anything else
+3 think -> answer: drafts and reviews
+4 answer -> customer: the answer reaches them

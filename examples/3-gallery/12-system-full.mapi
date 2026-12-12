@@ -1,0 +1,177 @@
+kind architecture
+title An AI support platform, every component
+summary Customers come in on several channels; an AI engine replies with tools,
+summary knowledge and memory; and in parallel live panel, tickets, billing, accounts and jobs.
+
+customer: Customer [actor, top]
+
+channels: Channels [col=1] {
+  chat: Chat app [icon=lucide:message-circle]
+  social: Social [icon=lucide:at-sign]
+  web: Web widget [icon=lucide:globe]
+  email: Inbound email [icon=lucide:mail]
+  api: Public API [icon=lucide:webhook]
+}
+
+store: Store [col=1] {
+  shop: Online store [icon=lucide:shopping-cart]
+  cms: Content manager [icon=lucide:layout]
+  cart: Abandoned cart [icon=lucide:shopping-bag]
+}
+
+ingest: Ingest and queues [col=1] {
+  hook: Receives the event [icon=lucide:plug]
+  parse: Normalizes
+  media: Downloads the files
+  coalesce: Coalesces back-to-back messages
+  queue: Jobs queue [store]
+}
+
+core: Engine and AI [col=1] {
+  worker: Worker [icon=lucide:cpu]
+  orchestrator: Flow orchestrator
+  variant: A/B variant
+  step: Flow step
+  agent: AI assistant [icon=lucide:bot]
+}
+
+tools: AI tools [col=2] {
+  llm: Language model [external, icon=lucide:sparkles]
+  vision: Describes images [icon=lucide:image]
+  websearch: Searches the web [external, icon=lucide:search]
+  order: Looks up the order [icon=lucide:package]
+  actions: Runs actions [icon=lucide:zap]
+}
+
+knowledge: Knowledge and memory [col=2] {
+  rag: Knowledge base [icon=lucide:book-open]
+  embed: Vectorizes
+  memory: Chat memory [icon=lucide:brain]
+}
+
+reply: Reply [col=1] {
+  send: Send
+  messaging: Outbound messaging [external, icon=lucide:send]
+  mailer: Outbound email [external, icon=lucide:mail]
+  conversion: Conversion events [icon=lucide:target]
+}
+
+panel: Panel and inbox [col=2] {
+  live: Live events
+  dashboard: Dashboard [icon=lucide:layout-dashboard]
+  inbox: Inbox [icon=lucide:inbox]
+  analytics: Analytics [icon=lucide:bar-chart]
+  views: Summaries [store]
+}
+
+tickets: Tickets [col=2] {
+  routing: Routing
+  categories: Categories
+  assign: Assignment
+}
+
+billing: Billing [col=3] {
+  payments: Payment gateway [external, icon=lucide:credit-card]
+  invoice: Billing
+  plans: Plans
+  subs: Subscriptions [store]
+  usage: Usage events [store]
+  credits: Credits and overage
+}
+
+accounts: Accounts and support [col=3] {
+  session: Session (token)
+  refresh: Renewal [store]
+  admin: Administration
+  support: Log in as a user [icon=lucide:user-check]
+}
+
+jobs: Background jobs [col=3] {
+  cron: Scheduled jobs [icon=lucide:clock]
+  campaigns: Campaigns [icon=lucide:megaphone]
+  autopay: Automatic charge
+  sweep: Scheduled cleanup
+}
+
+stores: Stores [col=3] {
+  cache: Cache [store, icon=lucide:zap]
+  db: Database [store, icon=lucide:database]
+  vectors: Vectors [store, icon=lucide:boxes]
+}
+
+obs: Observability [col=4] {
+  traces: Traces
+  metrics: Metrics
+  dashboards: Dashboards [icon=lucide:activity]
+}
+
+customer -> channels.chat: writes
+channels.chat -> ingest.hook: event
+channels.social -> ingest.hook: event
+channels.web -> ingest.hook: event
+channels.email -> ingest.hook: event
+channels.api -> ingest.hook: event
+
+store.shop -> ingest.hook: events
+store.cms -> channels.web: embeds the widget
+store.cart -> jobs.cron: recovers
+
+ingest.hook -> ingest.parse: validates
+ingest.parse -> ingest.media: if it carries a file
+ingest.parse -> ingest.coalesce: groups
+ingest.coalesce -> ingest.queue: enqueues
+ingest.queue -> core.worker: hands over
+core.worker -> core.orchestrator: runs the flow
+core.orchestrator -> core.variant: variant
+core.variant -> core.step: step by step
+core.step -> core.agent: asks the AI
+
+core.agent -> tools.llm: generates
+core.agent -> tools.vision: understands the image
+core.agent -> tools.websearch: searches outside
+core.agent -> tools.order: checks the order
+core.agent -> tools.actions: runs actions
+core.agent -> knowledge.rag: finds context
+core.agent -> knowledge.memory: remembers
+knowledge.rag -> knowledge.embed: vectorizes
+knowledge.embed -> stores.vectors: stores vectors
+knowledge.rag -> stores.db: sources
+knowledge.memory -> stores.cache: chat
+
+core.step -> reply.send: answers
+reply.send -> reply.messaging: by chat/social
+reply.send -> reply.mailer: by email
+reply.send -> reply.conversion: records a conversion
+reply.send -> panel.live: notifies the panel
+reply.messaging -> customer: reaches them
+
+panel.live -> panel.dashboard: paints live
+panel.dashboard -> panel.inbox: conversations
+panel.dashboard -> panel.analytics: metrics
+panel.dashboard -> panel.views: reads summaries
+panel.inbox -> tickets.routing: opens a ticket
+tickets.routing -> tickets.categories: classifies
+tickets.categories -> tickets.assign: assigns an agent
+
+core.worker -> billing.usage: records usage
+billing.payments -> billing.invoice: payment webhook
+billing.invoice -> billing.plans: applies the plan
+billing.plans -> billing.subs: updates
+billing.invoice -> billing.credits: adds overage
+billing.usage -> billing.credits: deducts
+
+customer -> accounts.session: logs in
+accounts.session -> accounts.refresh: renews
+accounts.admin -> accounts.support: logs in as a user
+accounts.support -> panel.dashboard: sees the panel
+
+jobs.cron -> stores.db: flushes counters
+jobs.cron -> jobs.campaigns: fires sends
+jobs.cron -> jobs.autopay: charges pending
+jobs.cron -> jobs.sweep: cleans up old data
+jobs.campaigns -> reply.messaging: templates
+jobs.autopay -> billing.payments: retries
+
+core.worker -> obs.traces: trace
+obs.traces -> obs.metrics: metrics
+obs.metrics -> obs.dashboards: dashboards

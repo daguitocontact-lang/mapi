@@ -1,0 +1,12 @@
+kind flow
+title From business to detail
+summary The top view; each step can open in its own map.
+
+sale: A sale comes in
+charge: We charge the payment
+fulfill: We prepare the delivery [map=08b-detail]
+
+1 sale -> charge: the customer confirms
+2 charge -> fulfill: payment approved
+
+about fulfill Double-click to open how the delivery is prepared inside.

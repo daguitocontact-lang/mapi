@@ -1,5 +1,5 @@
-## Por qué
+## Why
 
-Describimos cada foto con IA para que el agente entienda qué le mandó el cliente
-(un comprobante, una cédula, un producto) sin que una persona tenga que mirarla.
-El texto resultante se guarda junto al mensaje y alimenta la respuesta.
+We describe every photo with AI so the agent understands what the customer sent
+(a receipt, an ID, a product) without a person having to look at it. The resulting
+text is saved next to the message and feeds the reply.

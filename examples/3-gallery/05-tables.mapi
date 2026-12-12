@@ -1,0 +1,16 @@
+kind architecture
+title Plans and products
+summary Which plans we sell and how products are built from them.
+
+plans: Plans [table, col=1]
+cols plans id | Plan | Days | Price
+row plans P1 | All-inclusive | 3 | 599.000
+row plans P2 | Express | 2 | 549.000
+row plans P3 | Weekend | 2 | 499.000°
+
+products: Products [table, col=2]
+cols products id | Product | Plan
+row products PR1 | All-inclusive · Denver · Thu | P1
+row products PR2 | Express · Boston · Fri | P2
+
+plans -> products: built from the plan

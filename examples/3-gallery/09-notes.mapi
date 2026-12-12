@@ -1,0 +1,17 @@
+kind flow
+title Notes, long text and links to the code
+summary A step can carry its explanation, a long text kept apart, and where it lives in the code.
+
+arrive: A photo arrives
+read: We describe the photo with AI [code=src/tools/describe.ts:12]
+save: We save what it says
+fail: Couldn't read it [dashed]
+
+note: Why we describe [note]
+doc note 09-prompt.md#Why
+
+1 arrive -> read: the customer sends it
+2a read -> save: we understood what it is
+2b read --> fail: if the photo is damaged
+
+about read Turns the image into text so the agent can understand it.

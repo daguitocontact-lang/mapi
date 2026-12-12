@@ -1,0 +1,37 @@
+kind architecture
+title An inbound message, end to end
+summary From arriving on a channel to the reply: queues, AI, knowledge and memory.
+
+customer: Customer [actor, top]
+channel: Channel (chat/web) [col=1, icon=lucide:message-circle]
+ingest: Ingest [col=1, icon=lucide:server]
+audit: Durable save [col=2, store]
+coalesce: Coalesces back-to-back messages [col=1, icon=lucide:layers]
+queue: Jobs queue [col=1, store]
+worker: Worker [col=1, icon=lucide:cpu]
+engine: Flow engine [col=1]
+node: Flow node [col=1]
+reply: Reply sender [col=1, icon=lucide:server]
+agent: AI agent [col=2]
+rag: Knowledge base [col=2, icon=lucide:book-open]
+llm: Language model [col=2, external, icon=lucide:sparkles]
+live: Live panel [col=2, icon=lucide:layout]
+cache: Fast memory [store, clone]
+db: Database [store, clone]
+
+customer -> channel: writes
+channel -> ingest: webhook
+ingest -> audit: saved before anything
+ingest -> coalesce: groups
+coalesce -> queue: enqueues
+queue -> worker: hands over
+worker -> engine: runs the flow
+engine -> node: step by step
+node -> agent: asks the AI
+agent -> llm: generates
+agent -> rag: finds context
+agent -> cache: remembers the chat
+rag -> db: reads sources
+node -> reply: answers
+reply -> channel: sends the reply
+reply -> live: notifies the panel
