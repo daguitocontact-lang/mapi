@@ -4,6 +4,13 @@
 
 ### Added
 
+- Trees: `[tree]` + `tree <id> a/b/c.tf: note` turn a box into a folder tree (like `tree` on
+  Linux) — the files a change touches, the layout of a repo or a bucket. Folders shared by
+  several paths are drawn once; a trailing `/` marks an empty folder.
+- Legend: `legend <color> <text>` explains what each outline colour means, drawn once under the
+  map. The validator warns about a box colour with no legend and a legend colour no box uses.
+- Diff between two versions of a map, git-style: boxes and lines added, removed (drawn back as
+  ghosts) or changed, and a line diff of a box's long text — shown in VS Code / Kiro.
 - Charts: `[chart=bar|hbar|line|pie]` + `data <id> Name 120, …` (and `series <id> …` for several
   numbers per item) turn a box into a bar, horizontal bar, line or donut chart, with `[unit=…]`.
   Works in the viewer, VS Code / Kiro and the MCP renders, light and dark.

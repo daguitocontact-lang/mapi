@@ -1,5 +1,6 @@
 import type { ChartSpec } from './chart'
 import type { TableSpec } from './table'
+import type { TreeSpec } from './tree'
 
 export const NODE_STYLES = ['solid', 'dashed', 'text', 'note'] as const
 export type NodeStyle = (typeof NODE_STYLES)[number]
@@ -53,6 +54,8 @@ export type MapNode = {
   chart?: ChartSpec
   /** `[table]` + `cols` / `row` lines: the box draws a table instead of a label. */
   table?: TableSpec
+  /** `[tree]` + `tree` lines: the box draws a folder tree instead of a label. */
+  tree?: TreeSpec
   /** Has a `doc`: the box makes room for the document mark. Set by the render pipeline. */
   doc?: boolean
   children: MapNode[]
@@ -87,14 +90,23 @@ export type MapDocument = {
   about: Record<string, string>
   /** Longer text kept in its own file, per node id (`doc <id> <file>[#section]`). */
   docs: Record<string, DocRef>
+  /** The version a box's doc is compared with in the reader (`since <id> <file>[#section]`). */
+  since?: Record<string, DocRef>
   /** Chart numbers per box id (`data <id> …`, `series <id> …`); joined to the boxes after parsing. */
   charts: Record<string, { data?: string; series?: string; line: number }>
   /** Table header and rows per box id (`cols <id> …`, `row <id> …`); joined to the boxes after parsing. */
   tables: Record<string, { cols?: string; rows: string[]; line: number }>
+  /** Folder-tree paths per box id (`tree <id> a/b/c.tf: note`); joined to the boxes after parsing. */
+  trees: Record<string, { lines: string[]; line: number }>
+  /** What each outline colour means (`legend <color> <text>`), in source order. */
+  legend: LegendEntry[]
   layers: string[]
   nodes: MapNode[]
   edges: MapEdge[]
 }
+
+/** One line of the map's legend: an outline colour and what it stands for. */
+export type LegendEntry = { color: string; text: string; line: number }
 
 /** Where a box's long text lives: a file next to the map and, optionally, one section of it. */
 export type DocRef = { path: string; section: string | null }

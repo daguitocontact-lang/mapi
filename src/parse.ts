@@ -4,6 +4,7 @@ import type { MapKind } from './model'
 import type { ChartKind } from './chart'
 import { CHART_KINDS, parseChartData } from './chart'
 import { splitCells } from './table'
+import { buildTree } from './tree'
 
 const EDGE_RE = /^(?:(\d+(?:\.\d+)?[a-z]?)[)]?\s+)?(\^?[\w.-]+)\s*(<->|-->|->)\s*(\^?[\w.-]+)\s*(?::\s*(.+))?$/
 // Only a TRAILING `{` opens a group — labels may contain braces ("{company}-panel").
@@ -31,10 +32,11 @@ type Attrs = {
   chart: ChartKind | null
   unit: string | null
   table: boolean
+  tree: boolean
 }
 
 function parseAttrs(raw: string | undefined): Attrs {
-  const attrs: Attrs = { style: null, shape: 'step', layer: null, collapsed: false, always: false, clone: false, pin: null, same: null, row: null, at: null, color: null, badge: null, link: null, code: null, icon: null, col: null, lane: null, chart: null, unit: null, table: false }
+  const attrs: Attrs = { style: null, shape: 'step', layer: null, collapsed: false, always: false, clone: false, pin: null, same: null, row: null, at: null, color: null, badge: null, link: null, code: null, icon: null, col: null, lane: null, chart: null, unit: null, table: false, tree: false }
   for (const part of (raw ?? '').split(',').map((p) => p.trim())) {
     if (!part) continue
     if ((NODE_STYLES as readonly string[]).includes(part)) attrs.style = part as NodeStyle
@@ -42,6 +44,7 @@ function parseAttrs(raw: string | undefined): Attrs {
     if (part === 'always') attrs.always = true
     if (part === 'clone') attrs.clone = true
     if (part === 'table') attrs.table = true
+    if (part === 'tree') attrs.tree = true
     if (part === 'top' || part === 'bottom') attrs.pin = part
     const same = part.match(/^same\s*=\s*([\w.-]+)$/)
     if (same) attrs.same = same[1]!
@@ -82,6 +85,8 @@ function parseAttrs(raw: string | undefined): Attrs {
  *   about <id> <text>                      (what a piece is, shown in the side panel)
  *   doc <id> <file>[#Section]              (its long text — a prompt, a spec — kept in its own file;
  *                                           click the box to read it)
+ *   since <id> <file>[#Section]            (the earlier version of that doc: the reader shows what was
+ *                                           added in green and what was removed in red)
  *   id: Label [dashed, layer=Data] { … }   (a `{` opens a group, `}` closes it)
  *   shapes: [actor] person · [store] data · [external] outside service · [decision] question
  *           with "yes"/"no" edges · default = step
@@ -100,8 +105,11 @@ function parseAttrs(raw: string | undefined): Attrs {
  *   [map=other] links the box to another map (opens it, like a family-tree branch)
  *   [chart=bar|hbar|line|pie, unit=USD] the box draws a chart of its `data` line:
  *     data <id> Fargate 120, RDS 80      series <id> 2025, 2026   (then: Fargate 120 140, …)
+ *   legend purple Lambdas del API        (what an outline colour means; drawn under the map)
  *   [table] the box draws a table of its `cols` / `row` lines (cells split by `|`):
  *     cols <id> id | Plan | Días       row <id> P1 | Todo incluido | 3   (one `row` per row)
+ *   [tree] the box draws a folder tree of its `tree` lines, one path per line (like `tree`):
+ *     tree <id> iac/transversal/s3.tf: CORS y política     tree <id> iac/inbox/   (`/` = folder)
  *   a -> b: label · a <-> b · a --> b      (dashed)
  *   1 a -> b: label                        (step 1 of the story at this scope)
  *   2a a -> b · 2b c -> b                  (two alternative ways of doing step 2)
@@ -111,8 +119,9 @@ function parseAttrs(raw: string | undefined): Attrs {
  * A node inherits the layer active when it is declared unless it sets its own.
  */
 export function parseMapi(source: string): { doc: MapDocument; errors: ParseError[] } {
-  const doc: MapDocument = { kind: 'flow', title: null, summary: null, about: {}, docs: {}, charts: {}, tables: {}, layers: [], nodes: [], edges: [] }
+  const doc: MapDocument = { kind: 'flow', title: null, summary: null, about: {}, docs: {}, charts: {}, tables: {}, trees: {}, legend: [], layers: [], nodes: [], edges: [] }
   const tableBoxes = new Set<MapNode>()
+  const treeBoxes = new Set<MapNode>()
   const chartKinds = new Map<MapNode, { kind: ChartKind | null; unit: string | null }>()
   const errors: ParseError[] = []
   const stack: MapNode[] = []
@@ -140,6 +149,12 @@ export function parseMapi(source: string): { doc: MapDocument; errors: ParseErro
       return
     }
     // `doc -> x` is a line from a box called "doc", not a doc reference.
+    if (line.startsWith('since ') && !EDGE_RE.test(line)) {
+      const m = line.match(/^since\s+([\w.-]+)\s+(\S.*)$/)
+      if (m) (doc.since ??= {})[m[1]!] = parseDocRef(m[2]!)
+      else errors.push({ line: lineNo, message: 'since needs "since <id> <file>[#section]"' })
+      return
+    }
     if (line.startsWith('doc ') && !EDGE_RE.test(line)) {
       const m = line.match(/^doc\s+([\w.-]+)\s+(\S.*)$/)
       if (m) doc.docs[m[1]!] = parseDocRef(m[2]!)
@@ -161,6 +176,23 @@ export function parseMapi(source: string): { doc: MapDocument; errors: ParseErro
       const entry = (doc.tables[id!] ??= { rows: [], line: lineNo })
       if (what === 'cols') entry.cols = rest!.trim()
       else entry.rows.push(rest!.trim())
+      return
+    }
+    // `tree x -> y` is a line from a box called "tree", not a path of a tree.
+    const treeLine = !EDGE_RE.test(line) && line.match(/^tree\s+([\w.-]+)\s+(\S.*)$/)
+    if (treeLine) {
+      const [, id, rest] = treeLine
+      const entry = (doc.trees[id!] ??= { lines: [], line: lineNo })
+      entry.lines.push(rest!.trim())
+      return
+    }
+    // `legend -> y` is a line from a box called "legend", not a legend entry.
+    if (line.startsWith('legend ') && !EDGE_RE.test(line)) {
+      const m = line.match(/^legend\s+(\S+)\s+(\S.*)$/)
+      if (!m) errors.push({ line: lineNo, message: 'legend needs "legend <color> <text>"' })
+      else if (!LEGEND_COLORS.includes(m[1]!)) errors.push({ line: lineNo, message: `legend: unknown color "${m[1]}" (${LEGEND_COLORS.join(' | ')})` })
+      else if (doc.legend.some((e) => e.color === m[1])) errors.push({ line: lineNo, message: `legend: "${m[1]}" is already explained` })
+      else doc.legend.push({ color: m[1]!, text: m[2]!.trim(), line: lineNo })
       return
     }
     if (line.startsWith('summary ')) {
@@ -236,11 +268,12 @@ export function parseMapi(source: string): { doc: MapDocument; errors: ParseErro
     ;(parent ? parent.children : doc.nodes).push(created)
     if (attrs.chart || attrs.unit) chartKinds.set(created, { kind: attrs.chart, unit: attrs.unit })
     if (attrs.table) tableBoxes.add(created)
+    if (attrs.tree) treeBoxes.add(created)
     if (opensGroup) stack.push(created)
   })
 
   if (stack.length > 0) errors.push({ line: 0, message: `${stack.length} group(s) not closed` })
-  errors.push(...attachCharts(doc, chartKinds), ...attachTables(doc, tableBoxes), ...findDanglingEdges(doc), ...findUnknownDocs(doc), ...checkReadability(doc))
+  errors.push(...attachCharts(doc, chartKinds), ...attachTables(doc, tableBoxes), ...attachTrees(doc, treeBoxes), ...findDanglingEdges(doc), ...findUnknownDocs(doc), ...checkLegend(doc), ...checkReadability(doc))
   return { doc, errors }
 }
 
@@ -250,6 +283,29 @@ function collectIds(nodes: MapNode[], into: Set<string>): Set<string> {
     collectIds(n.children, into)
   }
   return into
+}
+
+const LEGEND_COLORS = ['purple', 'pink', 'orange', 'green', 'blue', 'gray', 'red']
+
+/** With a legend, every colour on a box must be explained and every explained colour used. */
+function checkLegend(doc: MapDocument): ParseError[] {
+  if (doc.legend.length === 0) return []
+  const used = new Map<string, string>()
+  const walk = (nodes: MapNode[]) =>
+    nodes.forEach((n) => {
+      if (n.color && !used.has(n.color)) used.set(n.color, n.id)
+      walk(n.children)
+    })
+  walk(doc.nodes)
+  const explained = new Set(doc.legend.map((e) => e.color))
+  return [
+    ...doc.legend
+      .filter((e) => !used.has(e.color))
+      .map((e) => ({ line: e.line, level: 'warning' as const, message: `legend: no box uses "${e.color}"` })),
+    ...[...used]
+      .filter(([color]) => !explained.has(color))
+      .map(([color, id]) => ({ line: 0, level: 'warning' as const, message: `${id}: color "${color}" is not in the legend` })),
+  ]
 }
 
 function findDanglingEdges(doc: MapDocument): ParseError[] {
@@ -352,6 +408,45 @@ function attachTables(doc: MapDocument, marked: Set<MapNode>): ParseError[] {
   }
   for (const node of marked) {
     if (!used.has(node)) out.push({ line: 0, level: 'warning', message: `${node.id}: [table] has no "row ${node.id.split('.').pop()} …" lines` })
+  }
+  return out
+}
+
+/**
+ * Join each tree's `tree` lines to its box. Lines without `[tree]` still draw a tree (the lines
+ * say what the box is); a `[tree]` with no lines is a warning. Trees stay visible.
+ */
+function attachTrees(doc: MapDocument, marked: Set<MapNode>): ParseError[] {
+  const out: ParseError[] = []
+  const byId = new Map<string, MapNode>()
+  const walk = (nodes: MapNode[]) =>
+    nodes.forEach((n) => {
+      byId.set(n.id, n)
+      if (!byId.has(n.id.split('.').pop()!)) byId.set(n.id.split('.').pop()!, n)
+      walk(n.children)
+    })
+  walk(doc.nodes)
+  const used = new Set<MapNode>()
+  for (const [id, entry] of Object.entries(doc.trees)) {
+    const node = byId.get(id)
+    if (!node) {
+      out.push({ line: entry.line, message: `tree line references unknown box "${id}"` })
+      continue
+    }
+    if (node.children.length > 0) {
+      out.push({ line: entry.line, message: `${id}: a group can't draw a tree — give it its own box` })
+      continue
+    }
+    if (node.chart || node.table) {
+      out.push({ line: entry.line, message: `${id}: a box draws one of a chart, a table or a tree` })
+      continue
+    }
+    node.tree = buildTree(entry.lines)
+    node.always = true
+    used.add(node)
+  }
+  for (const node of marked) {
+    if (!used.has(node)) out.push({ line: 0, level: 'warning', message: `${node.id}: [tree] has no "tree ${node.id.split('.').pop()} …" lines` })
   }
   return out
 }

@@ -1,8 +1,11 @@
 import type { ChartSpec } from '../chart'
 import type { TableSpec } from '../table'
+import type { TreeSpec } from '../tree'
 import type { EdgeKind, NodeShape, NodeStyle } from '../model'
 
 export const FONT_SIZE = 14
+/** Lines after the first in a box label: a smaller, muted description under the title. */
+export const DESC_SIZE = FONT_SIZE - 3
 export const EDGE_LABEL_SIZE = FONT_SIZE - 2
 export const GROUP_LABEL_SIZE = FONT_SIZE - 1
 export const BAND_LABEL_X_FROM_RIGHT = 200
@@ -44,6 +47,8 @@ export type PlacedNode = Box & {
   chart?: ChartSpec
   /** Draws a table instead of a label. */
   table?: TableSpec
+  /** Draws a folder tree instead of a label. */
+  tree?: TreeSpec
 }
 
 export type PlacedEdge = {
@@ -84,6 +89,8 @@ export type Overlap = { kind: OverlapKind; a: string; b: string }
 
 export type Placed = {
   title: string | null
+  /** What each outline colour means, drawn under the map. */
+  legend: { color: string; text: string }[]
   width: number
   height: number
   nodes: PlacedNode[]

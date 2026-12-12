@@ -1,14 +1,20 @@
+import { execFile } from 'node:child_process'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import * as vscode from 'vscode'
 import { listLibrary, resolveMapPath } from '../../src/library'
 import { renderMap } from '../../src/render-map'
-import { docFor, readDocFile } from '../../src/docs'
+import { readFileSync } from 'node:fs'
+import { docFor, extractSection, readDocFile } from '../../src/docs'
+import { listVersions, readVersion, recordContent } from '../../src/history'
 import { parseMapi } from '../../src/parse'
+import { diffCounts, diffLines } from '../../src/text-diff'
 
-type DrawRequest = { type: 'draw'; seq: number; focus: string | null }
+/** What to compare the map against: off, the previous version, the last git commit, or one version. */
+type CompareBase = null | 'prev' | 'git' | string
+type DrawRequest = { type: 'draw'; seq: number; focus: string | null; compare?: CompareBase }
 type OpenMapRequest = { type: 'openMap'; name: string }
 type OpenDocRequest = { type: 'openDoc'; id: string }
-type ReadDocRequest = { type: 'readDoc'; id: string }
+type ReadDocRequest = { type: 'readDoc'; id: string; compare?: CompareBase }
 type ViewMessage = DrawRequest | OpenMapRequest | OpenDocRequest | ReadDocRequest
 
 async function findMapsFolder(): Promise<string | null> {
@@ -66,6 +72,15 @@ function viewHtml(webview: vscode.Webview, media: vscode.Uri): string {
 <body><div id="app"></div><script src="${js}"></script></body></html>`
 }
 
+/** The file as it is in the last commit, or null outside git or when it is not committed. */
+function gitHead(file: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile('git', ['-C', dirname(file), 'show', `HEAD:./${basename(file)}`], { maxBuffer: 8 * 1024 * 1024 }, (err, out) =>
+      resolve(err ? null : out),
+    )
+  })
+}
+
 const isLight = () =>
   [vscode.ColorThemeKind.Light, vscode.ColorThemeKind.HighContrastLight].includes(vscode.window.activeColorTheme.kind)
 
@@ -77,10 +92,97 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     libraryRoot && !relative(libraryRoot, file).startsWith('..') ? libraryRoot : dirname(file)
   const openWith = (uri: vscode.Uri, editor: string) => vscode.commands.executeCommand('vscode.openWith', uri, editor)
 
+  // Every version the editor sees of a map is kept outside the workspace, so the map can
+  // be compared with how it was before (git-style highlights of what changed).
+  const historyRoot = context.globalStorageUri.fsPath
+  const historyKey = (file: string) => file.replace(/^[A-Za-z]:/, '').replace(/^[\\/]+/, '')
+  const snapshot = (document: vscode.TextDocument) => {
+    try {
+      recordContent(historyRoot, historyKey(document.uri.fsPath), document.getText())
+    } catch (err) {
+      console.error('[mapi] history', err)
+    }
+  }
+  /** The text to compare against, plus the bases the view can offer. */
+  const compareSource = async (document: vscode.TextDocument, base: CompareBase) => {
+    const file = document.uri.fsPath
+    const current = document.getText()
+    const versions = listVersions(historyRoot, historyKey(file))
+    const read = (id: string) => readVersion(historyRoot, historyKey(file), id)
+    const previous = versions.find((v) => read(v.id) !== current) ?? null
+    const head = await gitHead(file)
+    const bases = [
+      ...(previous ? [{ id: 'prev', at: previous.at, label: 'Previous version' }] : []),
+      ...(head !== null && head !== current ? [{ id: 'git', at: null, label: 'Last commit' }] : []),
+      ...versions.filter((v) => read(v.id) !== current).slice(0, 20).map((v) => ({ id: v.id, at: v.at, label: 'Version' })),
+    ]
+    // "Previous version" also covers the boxes' documents, so it is offered even when the
+    // map itself did not change.
+    if (!previous) bases.unshift({ id: 'prev', at: null, label: 'Previous version' })
+    let text: string | null = null
+    if (base === 'prev') text = previous ? read(previous.id) : null
+    else if (base === 'git') text = head
+    else if (base) text = read(base)
+    return { text, bases }
+  }
+
+  // The documents boxes point at (prompts, specs) get the same history as the map.
+  const readWhole = (path: string): string | null => {
+    try {
+      return readFileSync(path, 'utf8')
+    } catch {
+      return null
+    }
+  }
+  /** Every box with a doc: its id in the drawing and the file + section it points at. */
+  const docsOf = (document: vscode.TextDocument) => {
+    const file = document.uri.fsPath
+    const doc = parseMapi(document.getText()).doc
+    const ids: string[] = []
+    const walk = (nodes: typeof doc.nodes) => nodes.forEach((n) => (ids.push(n.id), walk(n.children)))
+    walk(doc.nodes)
+    const out: Array<{ id: string; path: string; section: string | null }> = []
+    for (const id of ids) {
+      const ref = docFor(doc, id)
+      const found = ref ? readDocFile(file, ref, rootOf(file)) : null
+      if (found) out.push({ id, path: found.path, section: ref!.section })
+    }
+    return out
+  }
+  const snapshotDocs = (document: vscode.TextDocument) => {
+    for (const path of new Set(docsOf(document).map((d) => d.path))) {
+      const text = readWhole(path)
+      if (text === null) continue
+      try {
+        recordContent(historyRoot, historyKey(path), text)
+      } catch (err) {
+        console.error('[mapi] doc history', err)
+      }
+    }
+  }
+  /** The document as it was at the chosen base (whole file), or null when there is none. */
+  const docBase = async (path: string, base: CompareBase): Promise<string | null> => {
+    if (!base) return null
+    if (base === 'git') return gitHead(path)
+    const current = readWhole(path)
+    const key = historyKey(path)
+    const versions = listVersions(historyRoot, key)
+    if (base === 'prev') {
+      const prev = versions.find((v) => readVersion(historyRoot, key, v.id) !== current)
+      return prev ? readVersion(historyRoot, key, prev.id) : null
+    }
+    // A map version: the document as it was at that moment.
+    const at = versions.find((v) => Number(v.id) <= Number(base))
+    return at ? readVersion(historyRoot, key, at.id) : null
+  }
+  const sectionOf = (text: string, section: string | null) => extractSection(text, section)?.text ?? ''
+
   const resolveMapEditor = (document: vscode.TextDocument, panel: vscode.WebviewPanel) => {
     panel.webview.options = { enableScripts: true, localResourceRoots: [media] }
     panel.webview.html = viewHtml(panel.webview, media)
     const file = document.uri.fsPath
+    snapshot(document)
+    snapshotDocs(document)
     panel.webview.onDidReceiveMessage(async (message: ViewMessage) => {
       if (message.type === 'openMap') {
         const root = rootOf(file)
@@ -90,13 +192,37 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
       if (message.type === 'readDoc') {
         // Show the box's long text in a reader over the map, without leaving it.
-        const ref = docFor(parseMapi(document.getText()).doc, message.id)
+        const parsedMap = parseMapi(document.getText()).doc
+        const ref = docFor(parsedMap, message.id)
         const found = ref ? readDocFile(file, ref, rootOf(file)) : null
-        await panel.webview.postMessage(
-          found
-            ? { type: 'doc', id: message.id, path: relative(rootOf(file), found.path), section: found.section, line: found.line, text: found.text }
-            : { type: 'doc', id: message.id, error: ref ? `"${ref.path}" not found next to the map` : `no doc for "${message.id}"` },
-        )
+        if (!found) {
+          await panel.webview.postMessage({
+            type: 'doc',
+            id: message.id,
+            error: ref ? `"${ref.path}" not found next to the map` : `no doc for "${message.id}"`,
+          })
+          return
+        }
+        // With Changes on, the reader marks the lines added and removed since that base.
+        // A `since` line in the map fixes the earlier version (e.g. V4 since V3): always shown.
+        const sinceRef = parsedMap.since?.[message.id] ?? parsedMap.since?.[message.id.split('.').pop()!] ?? null
+        const since = sinceRef ? readDocFile(file, sinceRef, rootOf(file)) : null
+        const base = since ? since.text : await docBase(found.path, message.compare ?? null)
+        const baseText = since ? since.text : base === null ? null : sectionOf(base, found.section)
+        const diff = baseText === null ? null : diffLines(baseText, found.text)
+        const counts = diff ? diffCounts(diff) : null
+        recordContent(historyRoot, historyKey(found.path), readWhole(found.path) ?? '')
+        await panel.webview.postMessage({
+          type: 'doc',
+          id: message.id,
+          path: relative(rootOf(file), found.path),
+          section: found.section,
+          line: found.line,
+          text: found.text,
+          diff: counts && counts.added + counts.removed > 0 ? diff : null,
+          counts,
+          since: since ? relative(rootOf(file), since.path) : null,
+        })
         return
       }
       if (message.type === 'openDoc') {
@@ -113,13 +239,36 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         return
       }
       try {
+        const compare = await compareSource(document, message.compare ?? null)
+        // Boxes whose prompt changed since the base light up as changed too.
+        const changedDocs: string[] = []
+        if (message.compare) {
+          const bases = new Map<string, string | null>()
+          for (const d of docsOf(document)) {
+            if (!bases.has(d.path)) bases.set(d.path, await docBase(d.path, message.compare))
+            const before = bases.get(d.path)
+            const now = readWhole(d.path)
+            if (before != null && now != null && sectionOf(before, d.section) !== sectionOf(now, d.section)) changedDocs.push(d.id)
+          }
+        }
+        snapshotDocs(document)
         const r = await renderMap(document.getText(), {
           focus: message.focus,
           theme: isLight() ? 'light' : 'dark',
           background: false,
           readDoc: (ref) => readDocFile(file, ref, rootOf(file))?.text ?? null,
+          compareTo: compare.text,
+          changedDocs,
         })
-        const res = { svg: r.svg, title: r.doc.title, summary: r.doc.summary, errors: r.errors, warnings: r.warnings }
+        const res = {
+          svg: r.svg,
+          title: r.doc.title,
+          summary: r.doc.summary,
+          errors: r.errors,
+          warnings: r.warnings,
+          diff: r.diff ? r.diff.counts : null,
+          bases: compare.bases,
+        }
         await panel.webview.postMessage({ type: 'drawn', seq: message.seq, res, fileName: basename(file, '.mapi') })
       } catch (err) {
         const text = err instanceof Error ? err.message : String(err)
@@ -133,8 +282,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       clearTimeout(timer)
       timer = setTimeout(() => void panel.webview.postMessage({ type: 'changed' }), 200)
     }
+    // A save, or the file changing on disk (not typing), is a new version.
+    let snapTimer: ReturnType<typeof setTimeout> | undefined
+    const snapshotSoon = () => {
+      clearTimeout(snapTimer)
+      snapTimer = setTimeout(() => snapshot(document), 400)
+    }
     const subscriptions = [
-      vscode.workspace.onDidChangeTextDocument((e) => e.document === document && redraw()),
+      vscode.workspace.onDidChangeTextDocument((e) => {
+        if (e.document !== document) return
+        if (!document.isDirty) snapshotSoon()
+        redraw()
+      }),
+      vscode.workspace.onDidSaveTextDocument((d) => d === document && snapshotSoon()),
       vscode.window.onDidChangeActiveColorTheme(redraw),
     ]
     panel.onDidDispose(() => subscriptions.forEach((s) => s.dispose()))

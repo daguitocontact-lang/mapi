@@ -60,6 +60,7 @@ export function describePlacement(placed: Placed): string {
   const cols = Math.ceil(placed.width / CELL)
   const rows = Math.ceil(placed.height / CELL)
   const out = [`canvas ${columnName(0)}1–${columnName(cols - 1)}${rows} · ${placed.crossings} crossings`]
+  if (placed.legend.length > 0) out.push(`legend: ${placed.legend.map((e) => `${e.color} = ${e.text}`).join(' · ')}`)
   const groups = placed.nodes.filter((n) => n.isGroup)
   const parentOf = (n: PlacedNode) => groups.find((g) => n.id.startsWith(`${g.id}.`))
   const layers = placed.bands.length > 0 ? placed.bands.map((b) => b.name) : [null]

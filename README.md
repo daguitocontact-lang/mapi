@@ -153,7 +153,7 @@ examples/         generic sample maps
 | `clone` | Shared piece (database, queue…): drawn as a small chip beside each box that uses it, no long lines. Stores on the left, services on the right, same order everywhere. |
 | `same=alb` | The same real resource drawn twice (one load balancer, two routes): lit together, aligned. |
 | `at=B3` / `at=4.3/2` / `at=2.5/0.7:9/3.8` | Exact placement: ruler cell, exact point, or a group's frame. Use it to copy a diagram as is. |
-| `color=purple` | Outline colour: `purple` `pink` `orange` `green` `blue` `gray` `red` (cloud-diagram frames). |
+| `color=purple` | Outline colour: `purple` `pink` `orange` `green` `blue` `gray` `red` (cloud-diagram frames). Say what each one means with `legend`. |
 | `badge=4` | Numbered blue marker in the corner, like a reference diagram's callouts. |
 | `collapsed` | Group drawn as a stacked card; double-click to open it. |
 | `map=other` | Opens another map (another world). |
@@ -209,6 +209,45 @@ A column whose cells are mostly numbers (`599.000`, `+30.000`, `12%`) is right-a
 spreadsheet. A table is a box like any other: it takes `col=`, `row=`, `at=`, lines in and out,
 `about` and `doc`, and is always shown in the essentials view. Each row is drawn as its own
 `<g data-row="<first cell>">`.
+
+### Trees — a box that draws folders, like `tree`
+
+```mapi
+changes: Cambios del reporte [tree]
+tree changes iac/transversal/s3.tf: CORS y política
+tree changes iac/transversal/locals.tf
+tree changes iac/inbox/s3.tf: aviso a la lanzadora
+tree changes iac/anl-reporte-nlp/
+
+upload: Lambda de subida
+upload -> changes: signs in that bucket
+```
+
+| Line | Meaning |
+|---|---|
+| `[tree]` | The box draws a folder tree of its `tree` lines; the label is the tree's title. |
+| `tree <id> a/b/c.tf` | One path. Folders shared by several paths are drawn once, in the order written. |
+| `tree <id> a/b/: note` | A trailing `/` marks a folder with nothing listed under it; text after `: ` is the entry's note, drawn muted. |
+
+Folders are drawn bold with a trailing `/`, joined by rails like `tree` on Linux. A tree is a box like
+any other: it takes `col=`, `row=`, `at=`, lines in and out, `about` and `doc`, and is always shown
+in the essentials view. Each entry is drawn as its own `<g data-path="a/b/c.tf">`.
+
+### Legend — `legend <color> <text>`
+
+When colours mean something (who owns a box, which repo creates it), say it once per colour:
+
+```mapi
+legend purple IaC executionBot · Lambdas del API
+legend green  IaC flujo_requerimientos · tabla y tasks
+legend blue   IaC cuenta · lanzadora, bucket y cluster
+
+subir: Enviar corrida [color=purple]
+```
+
+The legend is drawn under the map, one swatch per line in source order, so it never covers a
+box or a line. With a legend, the validator warns about a colour on a box that it doesn't
+explain and about a legend colour no box uses.
 
 ### Lines — `[step] from -> to: action`
 

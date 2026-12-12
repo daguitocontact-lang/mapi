@@ -124,6 +124,7 @@ async function attempt(doc: MapDocument, options: LayoutOptions, candidate: Cand
   orientColumns(doc, nodes, placedEdges)
   const placed: Placed = {
     title: doc.title,
+    legend: doc.legend.map(({ color, text }) => ({ color, text })),
     width: graph.width ?? 0,
     height: graph.height ?? 0,
     nodes,
@@ -155,6 +156,7 @@ async function layoutGrid(source: MapDocument, options: LayoutOptions): Promise<
     const g = gridLayout({ doc: source, edges, sized, spread })
     const base: Placed = {
       title: source.title,
+      legend: source.legend.map(({ color, text }) => ({ color, text })),
       width: g.width,
       height: g.height,
       nodes: g.nodes,

@@ -171,6 +171,68 @@ body.vscode-high-contrast .mapi-view {
   background: var(--mapi-surface-hover);
 }
 
+.mapi-steps {
+  position: absolute;
+  bottom: 14px;
+  right: 14px;
+  z-index: 6;
+  max-width: min(380px, calc(100% - 90px));
+  background: var(--mapi-surface);
+  border: 1px solid var(--mapi-border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.mapi-steps[hidden] {
+  display: none;
+}
+.mapi-steps-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.mapi-steps-btn {
+  width: 30px;
+  height: 30px;
+  background: transparent;
+  border: 0;
+  color: var(--mapi-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+.mapi-steps-btn:hover:not(:disabled) {
+  background: var(--mapi-surface-hover);
+}
+.mapi-steps-btn:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+.mapi-steps-close {
+  border-left: 1px solid var(--mapi-border-strong);
+  color: var(--mapi-muted);
+  font-size: 15px;
+}
+.mapi-steps-count {
+  min-width: 52px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.mapi-steps-label {
+  padding: 6px 10px 8px;
+  border-top: 1px solid var(--mapi-border);
+  font-size: 12px;
+  color: var(--mapi-text);
+}
+.mapi-stepping svg g[data-from],
+.mapi-stepping svg g[data-id] {
+  transition: opacity 0.15s;
+}
+.mapi-stepping svg g[data-from]:not(.mapi-on),
+.mapi-stepping svg g[data-id]:not(.mapi-on) {
+  opacity: 0.15;
+}
+
 .mapi-reader {
   --r-surface: rgba(255, 255, 255, 0.96);
   --r-text: #0a0a0a;
@@ -236,4 +298,163 @@ body.vscode-high-contrast .mapi-reader {
   word-break: break-word;
   font: 400 13px/1.6 Inter, system-ui, sans-serif;
   user-select: text;
+}
+
+/* Changes: compare with an earlier version; the counts sit on the button. */
+.mapi-changes {
+  position: relative;
+  flex: none;
+}
+.mapi-changes-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: transparent;
+  border: 1px solid var(--mapi-border-strong);
+  border-radius: 6px;
+  color: var(--mapi-muted-hover);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.mapi-changes-btn:hover,
+.mapi-changes-btn.on {
+  color: var(--mapi-text);
+  background: var(--mapi-surface-hover);
+}
+.mapi-changes-none {
+  color: var(--mapi-muted);
+}
+.mapi-diff-added {
+  color: #22c55e;
+  font-weight: 600;
+}
+.mapi-diff-removed {
+  color: #ef4444;
+  font-weight: 600;
+}
+.mapi-diff-changed {
+  color: #f59e0b;
+  font-weight: 600;
+}
+.mapi-changes-menu {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 20;
+  min-width: 210px;
+  max-height: 320px;
+  overflow: auto;
+  padding: 4px;
+  background: var(--mapi-surface);
+  border: 1px solid var(--mapi-border-strong);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.mapi-changes-menu.open {
+  display: block;
+}
+.mapi-changes-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 8px;
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  color: var(--mapi-text);
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.mapi-changes-item:hover {
+  background: var(--mapi-surface-hover);
+}
+.mapi-changes-item.on {
+  font-weight: 600;
+}
+.mapi-changes-item small {
+  color: var(--mapi-muted);
+}
+.mapi-changes-sep {
+  padding: 8px 8px 4px;
+  color: var(--mapi-muted);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Reader with Changes on: a line diff of the box's document. */
+.mapi-reader-diffbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--mapi-border-strong, rgba(127, 127, 127, 0.2));
+  font-size: 12px;
+}
+.mapi-reader-diffnote {
+  flex: 1;
+  opacity: 0.6;
+}
+.mapi-reader-btn.on {
+  font-weight: 600;
+}
+.mapi-reader-diff > div {
+  display: flex;
+  gap: 8px;
+  padding: 0 6px;
+  border-radius: 3px;
+  white-space: pre-wrap;
+}
+.mapi-line-op {
+  flex: none;
+  width: 1ch;
+  opacity: 0.7;
+  user-select: none;
+}
+.mapi-line-text {
+  flex: 1;
+  min-width: 0;
+}
+.mapi-line-add {
+  background: rgba(34, 197, 94, 0.16);
+  color: #16a34a;
+}
+body.vscode-dark .mapi-line-add {
+  color: #4ade80;
+}
+.mapi-line-del {
+  background: rgba(239, 68, 68, 0.14);
+  color: #dc2626;
+  text-decoration: line-through;
+  text-decoration-color: rgba(239, 68, 68, 0.6);
+}
+body.vscode-dark .mapi-line-del {
+  color: #f87171;
+}
+.mapi-line-skip {
+  opacity: 0.5;
+  font-style: italic;
+  padding: 2px 6px;
+}
+.mapi-word {
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+.mapi-line-add .mapi-word {
+  background: rgba(34, 197, 94, 0.45);
+}
+.mapi-line-del .mapi-word {
+  background: rgba(239, 68, 68, 0.45);
+}
+.mapi-changes-none {
+  font-size: 12px;
+  opacity: 0.6;
+  margin-right: auto;
 }

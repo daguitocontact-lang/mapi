@@ -31,7 +31,11 @@ export function listVersions(root: string, mapPath: string): Version[] {
 export function recordVersion(root: string, mapPath: string): Version | null {
   const source = join(root, mapPath)
   if (!existsSync(source)) return null
-  const content = readFileSync(source, 'utf8')
+  return recordContent(root, mapPath, readFileSync(source, 'utf8'))
+}
+
+/** Snapshot the given text as a version of the map (the editor keeps its history elsewhere). */
+export function recordContent(root: string, mapPath: string, content: string): Version | null {
   const latest = listVersions(root, mapPath)[0]
   if (latest && readVersion(root, mapPath, latest.id) === content) return null
   const dir = versionsDir(root, mapPath)

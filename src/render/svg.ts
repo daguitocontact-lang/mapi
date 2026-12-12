@@ -1,5 +1,5 @@
 import type { Placed, PlacedEdge, PlacedNode } from '../layout'
-import { CHIP_FONT, CHIP_LOGO, CHIP_LOGO_GAP, EDGE_LABEL_SIZE, FONT_SIZE, GROUP_ICON, STEP_BADGE, crossingPoints } from '../layout'
+import { CHIP_FONT, CHIP_LOGO, CHIP_LOGO_GAP, DESC_SIZE, EDGE_LABEL_SIZE, FONT_SIZE, GROUP_ICON, STEP_BADGE, crossingPoints } from '../layout'
 import type { Palette, RenderTheme } from './theme'
 import { branchColor, paletteFor } from './theme'
 import { isSubStep } from '../model'
@@ -10,6 +10,7 @@ import { textWidth } from '../measure'
 import { NOTE_TITLE } from '../docs'
 import { drawChart } from '../chart'
 import { drawTable } from '../table'
+import { drawTree } from '../tree'
 
 const ARROW_LEN = 10
 
@@ -41,6 +42,31 @@ function textBlock(args: TextArgs): string {
         `text-anchor="${args.anchor}" dominant-baseline="middle">${escapeXml(line)}</text>`,
     )
     .join('')
+}
+
+type BoxLabelArgs = { text: string; x: number; y: number; titleSize: number; descSize: number; titleColor: string; descColor: string; weight?: number }
+
+/**
+ * A centred box label with a heading: the first line is the title, every line after it
+ * a smaller, muted description. One line falls back to a plain title. Must match
+ * labelBox() in the layout, or the text spills out of the box.
+ */
+function boxLabel(a: BoxLabelArgs): string {
+  const lines = a.text.split('\n')
+  if (lines.length === 1) {
+    return textBlock({ text: a.text, x: a.x, y: a.y, size: a.titleSize, color: a.titleColor, anchor: 'middle', weight: a.weight })
+  }
+  const titleHeight = a.titleSize * 1.35
+  const descHeight = a.descSize * 1.35
+  const total = titleHeight + (lines.length - 1) * descHeight
+  const top = a.y - total / 2
+  const line = (text: string, y: number, size: number, color: string, weight?: number): string =>
+    `<text x="${a.x}" y="${y}" font-size="${size}" fill="${color}"${weight ? ` font-weight="${weight}"` : ''} text-anchor="middle" dominant-baseline="middle">${escapeXml(text)}</text>`
+  const parts = [line(lines[0]!, top + titleHeight / 2, a.titleSize, a.titleColor, a.weight)]
+  for (let i = 1; i < lines.length; i++) {
+    parts.push(line(lines[i]!, top + titleHeight + (i - 1) * descHeight + descHeight / 2, a.descSize, a.descColor))
+  }
+  return parts.join('')
 }
 
 const STACK_OFFSET = 6
@@ -168,10 +194,24 @@ function drawTableBox(node: PlacedNode, palette: Palette, showIds: boolean, doc:
   return `<g data-id="${escapeXml(node.id)}" data-table="${node.table!.rows.length}"${docAttr}${link} cursor="pointer"><g filter="url(#soft)">${card}</g>${table + icon + idTag + badge + docMark}</g>`
 }
 
+/** A tree card: same card as a box, its title top-left, the folder tree drawn inside. */
+function drawTreeBox(node: PlacedNode, palette: Palette, showIds: boolean, doc: string | null): string {
+  const card = strokePath(roundedRectPath(node, palette.radius), { stroke: node.color ? OUTLINE[node.color]! : palette.nodeStroke, strokeWidth: 1.2, fill: palette.fill }, node.style === 'dashed')
+  const tree = drawTree(node.tree!, node.label, node, { text: palette.text, muted: palette.muted, line: palette.muted })
+  const idTag = showIds ? drawIdTag(node, palette) : ''
+  const icon = node.link ? linkIcon(node.x + node.w - 16, node.y + 8, palette) : ''
+  const badge = drawBadge(node, node.x + node.w - BADGE - 8, node.y + 8)
+  const docMark = doc ? docIcon(node.x + node.w - 22, node.y + 16, palette) : ''
+  const link = node.link ? ` data-link="${escapeXml(node.link)}"` : ''
+  const docAttr = doc ? ` data-doc="${escapeXml(doc)}"` : ''
+  return `<g data-id="${escapeXml(node.id)}" data-tree="true"${docAttr}${link} cursor="pointer"><g filter="url(#soft)">${card}</g>${tree + icon + idTag + badge + docMark}</g>`
+}
+
 function drawNode(node: PlacedNode, palette: Palette, showIds: boolean, branch: string | null, doc: string | null = null): string {
   if (node.style === 'note' && !node.isGroup) return drawNote(node, palette, doc)
   if (node.chart && !node.isGroup) return drawChartBox(node, palette, showIds, doc)
   if (node.table && !node.isGroup) return drawTableBox(node, palette, showIds, doc)
+  if (node.tree && !node.isGroup) return drawTreeBox(node, palette, showIds, doc)
   const opts: Stroke = {
     // Reference chips (copies of a shared box) read lighter than the boxes that use them.
     stroke: node.color ? OUTLINE[node.color]! : node.style === 'dashed' || node.attachedTo ? palette.muted : branch ?? palette.nodeStroke,
@@ -221,18 +261,32 @@ function drawNode(node: PlacedNode, palette: Palette, showIds: boolean, branch: 
   const groupIconSvg = groupIcon
     ? `<svg x="${node.x + 14}" y="${node.y + 10}" width="${GROUP_ICON}" height="${GROUP_ICON}" viewBox="0 0 ${groupIcon.width} ${groupIcon.height}" color="${palette.text}">${groupIcon.body}</svg>`
     : ''
+  // A plain centred box (no logo, not a chip) renders its first line as a title and the
+  // rest as a smaller, muted description. Logo boxes and chips keep one uniform text size.
+  const titledBox = textStart === null && !chip
   const label = node.isGroup
     ? groupIconSvg + textBlock({ text: node.label, x: titleX, y: node.y + (groupIcon ? 26 : 22), size: FONT_SIZE - 1, color: palette.text, anchor: 'start' })
-    : textBlock({
-        text: node.label,
-        // With a logo the lines align left right after it; otherwise they are centred.
-        x: textStart ?? node.x + card.w / 2,
-        y: node.y + card.h / 2 + labelOffsetY(shape),
-        size: fontSize,
-        color: chip ? palette.muted : palette.text,
-        anchor: textStart === null ? 'middle' : 'start',
-        weight: palette.labelWeight,
-      })
+    : titledBox
+      ? boxLabel({
+          text: node.label,
+          x: node.x + card.w / 2,
+          y: node.y + card.h / 2 + labelOffsetY(shape),
+          titleSize: fontSize,
+          descSize: DESC_SIZE,
+          titleColor: palette.text,
+          descColor: palette.muted,
+          weight: palette.labelWeight,
+        })
+      : textBlock({
+          text: node.label,
+          // With a logo the lines align left right after it; otherwise they are centred.
+          x: textStart ?? node.x + card.w / 2,
+          y: node.y + card.h / 2 + labelOffsetY(shape),
+          size: fontSize,
+          color: chip ? palette.muted : palette.text,
+          anchor: textStart === null ? 'middle' : 'start',
+          weight: palette.labelWeight,
+        })
   // The id is a small tag sitting ON the top border (its own background), so turning
   // ids on never changes the layout — boxes stay exactly where they were.
   const idTag = showIds && !node.isGroup ? drawIdTag(node, palette) : ''
@@ -319,7 +373,8 @@ function drawEdge({ edge, palette, hops, hasStory }: EdgeDraw): string {
   // Invisible wide stroke: a thin line is hard to click otherwise.
   const hit = `<polyline points="${pts.map((p) => p.join(',')).join(' ')}" fill="none" stroke="transparent" stroke-width="14" pointer-events="stroke"/>`
   const step = edge.step ? ` data-step="${escapeXml(edge.step)}"` : ''
-  return `<g data-from="${escapeXml(edge.from)}" data-to="${escapeXml(edge.to)}"${step} cursor="pointer">${hit}${out}</g>`
+  const label = edge.step && edge.label ? ` data-label="${escapeXml(edge.label)}"` : ''
+  return `<g data-from="${escapeXml(edge.from)}" data-to="${escapeXml(edge.to)}"${step}${label} cursor="pointer">${hit}${out}</g>`
 }
 
 function drawEdgeLabel(edge: PlacedEdge, palette: Palette, isContext: boolean): string {
@@ -429,6 +484,40 @@ function nodeBranch(placed: Placed, id: string, palette: Palette): string | null
   return [...colours][0] ?? null
 }
 
+const LEGEND_SWATCH = 18
+const LEGEND_ROW = 30
+const LEGEND_GAP = 36
+
+/** Rows of legend items that fit the canvas width, left to right. */
+function legendRows(placed: Placed): { color: string; text: string; x: number }[][] {
+  const rows: { color: string; text: string; x: number }[][] = []
+  let x = 60
+  for (const item of placed.legend) {
+    const w = LEGEND_SWATCH + 10 + textWidth(item.text, FONT_SIZE - 1)
+    if (rows.length === 0 || (x + w > placed.width - 40 && x > 60)) {
+      rows.push([])
+      x = 60
+    }
+    rows[rows.length - 1]!.push({ ...item, x })
+    x += w + LEGEND_GAP
+  }
+  return rows
+}
+
+/** The legend sits under everything else, so it can never cover a box or a line. */
+function drawLegend(rows: ReturnType<typeof legendRows>, top: number, palette: Palette): string {
+  return rows
+    .flatMap((row, r) =>
+      row.map((item) => {
+        const cy = top + r * LEGEND_ROW + LEGEND_ROW / 2
+        const swatch = strokePath(roundedRectPath({ x: item.x, y: cy - LEGEND_SWATCH / 2, w: LEGEND_SWATCH, h: LEGEND_SWATCH }, 4), { stroke: OUTLINE[item.color]!, strokeWidth: 2, fill: palette.fill }, false)
+        const text = textBlock({ text: item.text, x: item.x + LEGEND_SWATCH + 10, y: cy, size: FONT_SIZE - 1, color: palette.text, anchor: 'start' })
+        return `<g data-legend="${item.color}">${swatch}${text}</g>`
+      }),
+    )
+    .join('')
+}
+
 export type RenderOptions = {
   theme: RenderTheme
   background?: boolean
@@ -450,7 +539,10 @@ export function renderSvg(placed: Placed, options: RenderOptions): string {
     options.background === false
       ? ''
       : `<rect width="100%" height="100%" fill="${p.background}"/><rect width="100%" height="100%" fill="url(#grid)"/>`
-  const { width, height } = placed
+  const legend = legendRows(placed)
+  const legendTop = placed.height
+  const { width } = placed
+  const height = placed.height + (legend.length > 0 ? legend.length * LEGEND_ROW + 30 : 0)
   const grid =
     `<defs><pattern id="grid" width="${p.gridSize}" height="${p.gridSize}" patternUnits="userSpaceOnUse">` +
     `<path d="M ${p.gridSize} 0 L 0 0 0 ${p.gridSize}" fill="none" stroke="${p.grid}" stroke-width="1"/></pattern>` +
@@ -477,6 +569,7 @@ export function renderSvg(placed: Placed, options: RenderOptions): string {
       .sort((p, q) => p.hopsAt.length - q.hopsAt.length)
       .map(({ i, hopsAt }) => drawEdge({ edge: placed.edges[i]!, palette: p, hops: hopsAt, hasStory })),
     ...leaves.map((n) => drawNode(n, p, options.showIds ?? false, nodeBranch(placed, n.id, p), docOf(n.id))),
+    drawLegend(legend, legendTop, p),
     '</svg>',
   ].join('')
 }

@@ -3,8 +3,9 @@ import type { MapDocument, MapEdge, MapNode, NodeShape } from '../model'
 import { textWidth } from '../measure'
 import { chartSize } from '../chart'
 import { tableSize } from '../table'
+import { treeSize } from '../tree'
 import type { LayerBand, PlacedEdge, PlacedNode } from './types'
-import { CHIP_FONT, CHIP_LOGO, CHIP_LOGO_GAP, CHIP_PAD_X, CHIP_PAD_Y, EDGE_LABEL_SIZE, FONT_SIZE, GROUP_LABEL_SIZE, STEP_BADGE } from './types'
+import { CHIP_FONT, CHIP_LOGO, CHIP_LOGO_GAP, CHIP_PAD_X, CHIP_PAD_Y, DESC_SIZE, EDGE_LABEL_SIZE, FONT_SIZE, GROUP_LABEL_SIZE, STEP_BADGE } from './types'
 
 const LINE_HEIGHT = 1.35
 const PAD_X = 18
@@ -53,6 +54,18 @@ function textBox(text: string, size: number): { width: number; height: number } 
   const lines = text.split('\n')
   const width = Math.max(...lines.map((l) => textWidth(l, size)))
   return { width, height: lines.length * size * LINE_HEIGHT }
+}
+
+/**
+ * A box label with a heading: the first line is the title (titleSize), every line
+ * after it a smaller description (descSize). Must match boxLabel() in the renderer,
+ * or text spills out of the box.
+ */
+function labelBox(text: string, titleSize: number, descSize: number): { width: number; height: number } {
+  const lines = text.split('\n')
+  const width = Math.max(textWidth(lines[0]!, titleSize), ...lines.slice(1).map((l) => textWidth(l, descSize)))
+  const height = titleSize * LINE_HEIGHT + (lines.length - 1) * descSize * LINE_HEIGHT
+  return { width, height }
 }
 
 const PORT_SIDES = ['NORTH', 'SOUTH', 'EAST', 'WEST'] as const
@@ -118,12 +131,18 @@ function toElk(node: MapNode, input: BuildInput): ElkNode {
     const size = tableSize(node.table, node.label)
     return { id: node.id, ...seed, width: size.width + (node.doc || node.link ? LINK_ICON_SPACE : 0), height: size.height, layoutOptions }
   }
+  if (node.children.length === 0 && node.tree) {
+    const size = treeSize(node.tree, node.label)
+    return { id: node.id, ...seed, width: size.width + (node.doc || node.link ? LINK_ICON_SPACE : 0), height: size.height, layoutOptions }
+  }
   if (node.children.length === 0 && node.shape === 'icon') {
     const t = textBox(node.label, FONT_SIZE)
     return { id: node.id, ...seed, width: Math.max(t.width, ICON_TILE) + 16, height: ICON_TILE + 10 + t.height + 8, layoutOptions }
   }
   if (node.children.length === 0) {
-    const t = textBox(node.label, FONT_SIZE)
+    // A box with no logo renders its first line as a title and the rest as a smaller
+    // description; a box with a logo keeps one uniform text size beside the plate.
+    const t = node.icon ? textBox(node.label, FONT_SIZE) : labelBox(node.label, FONT_SIZE, DESC_SIZE)
     const extra = SHAPE_PADDING[node.shape]
     const stackRoom = input.stacked.has(node.id) ? STACK_ROOM : 0
     const ports =
@@ -324,6 +343,7 @@ export function readNodes(elk: ElkNode, ctx: ReadContext, dx = 0, dy = 0): Place
       badge: original.badge,
       ...(original.chart ? { chart: original.chart } : {}),
       ...(original.table ? { table: original.table } : {}),
+      ...(original.tree ? { tree: original.tree } : {}),
       x,
       y,
       w: child.width ?? 0,
