@@ -1,0 +1,16 @@
+kind architecture
+title Planes y productos
+summary Qué planes vendemos y cómo se arman los productos a partir de ellos.
+
+planes: Planes [table, col=1]
+cols planes id | Plan | Días | Precio
+row planes P1 | Todo incluido | 3 | 599.000
+row planes P2 | Express | 2 | 549.000
+row planes P3 | Fin de semana | 2 | 499.000°
+
+productos: Productos [table, col=2]
+cols productos id | Producto | Plan
+row productos PR1 | Todo incluido · Bogotá · jueves | P1
+row productos PR2 | Express · Medellín · viernes | P2
+
+planes -> productos: se arma a partir del plan

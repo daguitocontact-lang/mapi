@@ -4,6 +4,10 @@
 
 ### Added
 
+- A gallery of example maps (`examples/3-gallery/`) — one per feature: a numbered flow,
+  decisions with diamonds, an architecture map, a colour legend, tables, charts, a folder tree,
+  levels linked with `[map=…]`, notes/docs, and a full generic platform (flat, grouped and an
+  overview). Covered by the overlap test like every example.
 - Trees: `[tree]` + `tree <id> a/b/c.tf: note` turn a box into a folder tree (like `tree` on
   Linux) — the files a change touches, the layout of a repo or a bucket. Folders shared by
   several paths are drawn once; a trailing `/` marks an empty folder.

@@ -1,0 +1,36 @@
+kind flow
+title La plataforma de un vistazo
+summary Los subsistemas y cómo se conectan; cada caja se abre en su propio mapa de detalle.
+
+cliente: Cliente [actor]
+canales: Canales
+tienda: Tienda
+entrada: Entrada y colas
+motor: Motor e IA
+tools: Herramientas
+saber: Conocimiento y memoria
+salida: Respuesta
+panel: Panel y bandeja
+tickets: Tickets
+cobro: Facturación
+cuentas: Cuentas y soporte
+jobs: Trabajos de fondo
+almacen: Almacenes
+obs: Observabilidad
+
+1 cliente -> canales: escribe
+2a canales -> entrada: eventos
+2b tienda -> entrada: eventos
+3 entrada -> motor: encola y entrega
+motor -> tools: usa herramientas
+motor -> saber: busca y recuerda
+saber -> almacen: lee y guarda
+4 motor -> salida: responde
+5 salida -> cliente: le llega
+salida -> panel: avisa en vivo
+panel -> tickets: abre casos
+motor -> cobro: registra uso
+cuentas -> panel: acceso y soporte
+jobs -> salida: campañas
+jobs -> cobro: cobros
+motor -> obs: trazas

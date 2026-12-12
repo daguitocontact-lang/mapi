@@ -1,0 +1,15 @@
+kind flow
+title ¿Contesta la IA o una persona?
+summary En cada mensaje decidimos quién responde; si la IA no está segura, pasa a una persona.
+
+llega: Llega un mensaje
+decidir: ¿Puede responder la IA? [decision]
+ia: La IA redacta y envía
+persona: Lo atiende un asesor
+listo: Conversación respondida
+
+1 llega -> decidir: lo revisamos
+2a decidir -> ia: sí
+2b decidir -> persona: no
+3a ia -> listo: responde al cliente
+3b persona -> listo: responde al cliente

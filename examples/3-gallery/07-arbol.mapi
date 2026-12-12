@@ -1,0 +1,12 @@
+kind architecture
+title Qué archivos toca un cambio
+summary El cambio de infraestructura y las carpetas que modifica.
+
+cambio: Cambio de infraestructura [tree]
+tree cambio infra/transversal/s3.tf: permisos y CORS
+tree cambio infra/transversal/locals.tf
+tree cambio infra/inbox/s3.tf: aviso a la lanzadora
+tree cambio infra/reporte/
+
+lambda: Lambda de subida
+lambda -> cambio: firma archivos en ese bucket

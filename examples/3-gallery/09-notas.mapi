@@ -1,0 +1,17 @@
+kind flow
+title Notas, texto largo y enlaces al código
+summary Un paso puede tener su explicación, un texto largo aparte y el punto del código donde vive.
+
+entra: Llega una foto
+leer: Describimos la foto con IA [code=apps/api/src/ai/tools/describe.ts:12]
+guardar: Guardamos lo que dice
+falla: No se pudo leer [dashed]
+
+nota: Por qué describimos [note]
+doc nota 09-prompt.md#Por qué
+
+1 entra -> leer: el cliente la manda
+2a leer -> guardar: entendimos qué es
+2b leer --> falla: si la foto está dañada
+
+about leer Convierte la imagen en texto para que el agente la entienda.

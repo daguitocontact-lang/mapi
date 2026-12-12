@@ -1,0 +1,177 @@
+kind architecture
+title Una plataforma de atención con IA, todos los componentes
+summary Los clientes entran por varios canales; un motor de IA responde con herramientas,
+summary conocimiento y memoria; y en paralelo viven panel, tickets, facturación, cuentas y jobs.
+
+cliente: Cliente [actor, top]
+
+canales: Canales [col=1] {
+  chat: App de chat [icon=lucide:message-circle]
+  social: Red social [icon=lucide:at-sign]
+  web: Widget web [icon=lucide:globe]
+  mailin: Correo entrante [icon=lucide:mail]
+  apiin: API pública [icon=lucide:webhook]
+}
+
+tienda: Tienda [col=1] {
+  shop: Tienda online [icon=lucide:shopping-cart]
+  cms: Gestor de contenido [icon=lucide:layout]
+  carrito: Carrito abandonado [icon=lucide:shopping-bag]
+}
+
+entrada: Entrada y colas [col=1] {
+  hook: Recibe el evento [icon=lucide:plug]
+  parse: Normaliza
+  media: Baja los archivos
+  junta: Junta mensajes seguidos
+  cola: Cola de trabajos [store]
+}
+
+motor: Motor e IA [col=1] {
+  worker: Trabajador [icon=lucide:cpu]
+  orquesta: Orquestador de flujos
+  variante: Variante A/B
+  paso: Paso del flujo
+  agente: Asistente de IA [icon=lucide:bot]
+}
+
+tools: Herramientas de la IA [col=2] {
+  llm: Modelo de lenguaje [external, icon=lucide:sparkles]
+  foto: Describe imágenes [icon=lucide:image]
+  buscaweb: Busca en la web [external, icon=lucide:search]
+  pedido: Consulta el pedido [icon=lucide:package]
+  acciones: Ejecuta acciones [icon=lucide:zap]
+}
+
+saber: Conocimiento y memoria [col=2] {
+  rag: Base de conocimiento [icon=lucide:book-open]
+  embed: Vectoriza
+  memoria: Memoria de la charla [icon=lucide:brain]
+}
+
+salida: Respuesta [col=1] {
+  envio: Envío
+  mensajeria: Mensajería saliente [external, icon=lucide:send]
+  correo: Correo saliente [external, icon=lucide:mail]
+  conv: Eventos de conversión [icon=lucide:target]
+}
+
+panel: Panel y bandeja [col=2] {
+  vivo: Eventos en vivo
+  dash: Panel [icon=lucide:layout-dashboard]
+  inbox: Bandeja de entrada [icon=lucide:inbox]
+  analitica: Analítica [icon=lucide:bar-chart]
+  vistas: Resúmenes [store]
+}
+
+tickets: Tickets [col=2] {
+  ruteo: Enrutamiento
+  categorias: Categorías
+  asignado: Asignación
+}
+
+cobro: Facturación [col=3] {
+  pasarela: Pasarela de pago [external, icon=lucide:credit-card]
+  fact: Facturación
+  planes: Planes
+  subs: Suscripciones [store]
+  uso: Eventos de uso [store]
+  creditos: Créditos y sobrecupo
+}
+
+cuentas: Cuentas y soporte [col=3] {
+  sesion: Sesión (token)
+  refresh: Renovación [store]
+  admin: Administración
+  soporte: Entrar como usuario [icon=lucide:user-check]
+}
+
+jobs: Trabajos de fondo [col=3] {
+  cron: Jobs programados [icon=lucide:clock]
+  campanas: Campañas [icon=lucide:megaphone]
+  autopay: Cobro automático
+  barrido: Limpieza programada
+}
+
+almacen: Almacenes [col=3] {
+  cache: Caché [store, icon=lucide:zap]
+  db: Base de datos [store, icon=lucide:database]
+  vectores: Vectores [store, icon=lucide:boxes]
+}
+
+obs: Observabilidad [col=4] {
+  trazas: Trazas
+  metricas: Métricas
+  tableros: Tableros [icon=lucide:activity]
+}
+
+cliente -> canales.chat: escribe
+canales.chat -> entrada.hook: evento
+canales.social -> entrada.hook: evento
+canales.web -> entrada.hook: evento
+canales.mailin -> entrada.hook: evento
+canales.apiin -> entrada.hook: evento
+
+tienda.shop -> entrada.hook: eventos
+tienda.cms -> canales.web: embebe el widget
+tienda.carrito -> jobs.cron: recupera
+
+entrada.hook -> entrada.parse: valida
+entrada.parse -> entrada.media: si trae archivo
+entrada.parse -> entrada.junta: agrupa
+entrada.junta -> entrada.cola: encola
+entrada.cola -> motor.worker: entrega
+motor.worker -> motor.orquesta: corre el flujo
+motor.orquesta -> motor.variante: variante
+motor.variante -> motor.paso: paso a paso
+motor.paso -> motor.agente: pregunta a la IA
+
+motor.agente -> tools.llm: genera
+motor.agente -> tools.foto: entiende la imagen
+motor.agente -> tools.buscaweb: busca afuera
+motor.agente -> tools.pedido: mira la orden
+motor.agente -> tools.acciones: ejecuta acciones
+motor.agente -> saber.rag: busca contexto
+motor.agente -> saber.memoria: recuerda
+saber.rag -> saber.embed: vectoriza
+saber.embed -> almacen.vectores: guarda vectores
+saber.rag -> almacen.db: fuentes
+saber.memoria -> almacen.cache: charla
+
+motor.paso -> salida.envio: responde
+salida.envio -> salida.mensajeria: por chat/redes
+salida.envio -> salida.correo: por correo
+salida.envio -> salida.conv: registra conversión
+salida.envio -> panel.vivo: avisa al panel
+salida.mensajeria -> cliente: le llega
+
+panel.vivo -> panel.dash: pinta en vivo
+panel.dash -> panel.inbox: conversaciones
+panel.dash -> panel.analitica: métricas
+panel.dash -> panel.vistas: lee resúmenes
+panel.inbox -> tickets.ruteo: abre ticket
+tickets.ruteo -> tickets.categorias: clasifica
+tickets.categorias -> tickets.asignado: asigna agente
+
+motor.worker -> cobro.uso: registra consumo
+cobro.pasarela -> cobro.fact: webhook de pago
+cobro.fact -> cobro.planes: aplica plan
+cobro.planes -> cobro.subs: actualiza
+cobro.fact -> cobro.creditos: suma sobrecupo
+cobro.uso -> cobro.creditos: descuenta
+
+cliente -> cuentas.sesion: inicia sesión
+cuentas.sesion -> cuentas.refresh: renueva
+cuentas.admin -> cuentas.soporte: entra como usuario
+cuentas.soporte -> panel.dash: ve el panel
+
+jobs.cron -> almacen.db: vuelca contadores
+jobs.cron -> jobs.campanas: dispara envíos
+jobs.cron -> jobs.autopay: cobra pendientes
+jobs.cron -> jobs.barrido: limpia datos viejos
+jobs.campanas -> salida.mensajeria: plantillas
+jobs.autopay -> cobro.pasarela: reintenta
+
+motor.worker -> obs.trazas: traza
+obs.trazas -> obs.metricas: métricas
+obs.metricas -> obs.tableros: tableros
